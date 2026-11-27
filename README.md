@@ -18,7 +18,7 @@ https://ghproxy.net/https://raw.githubusercontent.com/saber1008611/copymanga-cop
 > 所有 APK 已统一为本仓库签名，如需从旧版（TheNano 签名）升级，请先卸载旧的扩展再安装本仓库版本。
 
 ## 說明 
-Tachiyomi/Mihon等系列的中文漫畫書源，現已支持拷貝漫畫/vomic/包子漫畫/JinmanTiantang/Komiic/Picacomic/WNACG/Zaimanhua/Zerobyw
+Tachiyomi/Mihon等系列的中文漫畫書源，現已支持拷貝漫畫/vomic/JinmanTiantang/Komiic/Picacomic/WNACG/Zaimanhua/Zerobyw
 
 ## 用法
 **使用倉庫更新地址**
@@ -68,31 +68,6 @@ Tachiyomi/Mihon等系列的中文漫畫書源，現已支持拷貝漫畫/vomic/�
 > Update
 + 更新社群資訊
 <!-- module:vomicmh:end -->
-
-<!-- module:manwayuplus:start -->
-## 漫蛙2 v1.4.8
-
-> Info
-+ 支援圖源多線路切換
-+ 支援源站所有篩選方法
-+ 免登入支援源站所有作品
-
-> Update
-+ 修復HTTP 301問題
-+ 更新社群資訊
-<!-- module:manwayuplus:end -->
-<!-- module:baozimanhuaplus:start -->
-## 包子漫畫 v1.4.3
-
-> Info
-+ 支援熱門漫畫／最新更新漫畫
-+ 支援主題／地區／連載狀態
-+ 支持去橫幅功能
-+ 修復無法正常瀏覽最後一章的問題
-
-> Update
-+ 更新社群資訊
-<!-- module:baozimanhuaplus:end -->
 
 > Q&A
 + [New] : 為何把熱辣源併進拷貝，不做獨立新源? 由於兩者後端和漫畫存儲模式近乎一模一樣，且搬遷會導致某些無端麻煩，不如直接用api域名併入

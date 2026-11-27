@@ -34,40 +34,6 @@
     ]
   },
   {
-    "name": "Tachiyomi: BaoziManhuaPlus",
-    "pkg": "eu.kanade.tachiyomi.extension.zh.baozimanhuaplus",
-    "apk": "tachiyomi-zh.baozimanhuaplus-v1.4.3.apk",
-    "lang": "zh",
-    "code": 3,
-    "version": "1.4.3",
-    "nsfw": 0,
-    "sources": [
-      {
-        "id": "4654438345013653772",
-        "lang": "zh",
-        "name": "包子漫画+",
-        "baseUrl": "https://www.baozimh.com/"
-      }
-    ]
-  },
-  {
-    "name": "Tachiyomi: ManwaYuPlus",
-    "pkg": "eu.kanade.tachiyomi.extension.zh.manwayuplus",
-    "apk": "tachiyomi-zh.manwayuplus-v1.4.8.apk",
-    "lang": "zh",
-    "code": 8,
-    "version": "1.4.8",
-    "nsfw": 1,
-    "sources": [
-      {
-        "id": "1506592945012434101",
-        "lang": "zh",
-        "name": "漫蛙2+",
-        "baseUrl": "https://www.manwali.cc"
-      }
-    ]
-  },
-  {
     "name": "Tachiyomi: Jinman Tiantang",
     "pkg": "eu.kanade.tachiyomi.extension.zh.jinmantiantang",
     "apk": "tachiyomi-zh.jinmantiantang-v1.6.64.apk",
