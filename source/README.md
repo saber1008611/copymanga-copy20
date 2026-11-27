@@ -4,12 +4,14 @@
 
 | 目录 | 扩展 | 版本 | 形式 |
 |---|---|---|---|
-| `jinmantiantang/` | 禁漫天堂 | 1.6.65 | Kotlin 工程（keiyoushi 扩展结构） |
-| `picacomic/` | 哔咔漫画 | 1.6.16 | Kotlin 工程（keiyoushi 扩展结构） |
-| `copymanga/` | 拷贝漫画 | 1.6.88 | apktool 工程（该扩展没有公开源码） |
+| `jinmantiantang/` | 禁漫天堂 | 1.6.65 | Kotlin 工程（keiyoushi 扩展结构，含改造） |
+| `picacomic/` | 哔咔漫画 | 1.6.16 | Kotlin 工程（keiyoushi 扩展结构，含改造） |
+| `copymanga/` | 拷贝漫画 | 1.6.88 | apktool 工程（该扩展没有公开源码，含改造） |
+| `komiic/` | Komiic | 1.6.11 | Kotlin 工程（上游原版，未修改） |
 
-其余 5 个源（Komiic / vomic漫+ / WNACG / 在漫画 / Zerobyw）为上游原版，未做修改，源码见
-[keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source) 的 `src/zh/` 对应目录。
+vomic漫+（1.6.4）、WNACG（9.0.2）、在漫画（1.6.2）、Zerobyw（9.0.1）这 4 个 APK 的版本号体系
+与 keiyoushi 上游不一致（例如 WNACG 上游是 1.6.x，这里是 9.0.x），是从另一个分支构建的，
+没有可对应的公开源码，因此本目录暂不收录，功能上也没有改动。
 
 ## 构建
 
