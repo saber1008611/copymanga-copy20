@@ -27,6 +27,9 @@ Tachiyomi/Mihon等系列的中文漫畫書源，現已支持拷貝漫畫/vomic/J
 
 若無法成功，則 **下載apk並安裝** ， 請去 [apk](apk/) 目錄下載APK。
 
+## 源碼
+禁漫天堂 / 哔咔漫画 / 拷贝漫画 的源碼在 [source](source/) 目錄，含本次線路改造說明與無代理實測記錄，可自行編譯。
+
 ## 相關
 - [Telegram群](https://t.me/+ZOWwLAnYYvhlYzA9)
 - QQ群 [516631221](https://qm.qq.com/q/uPGMxTrBIe)
