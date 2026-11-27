@@ -1,13 +1,31 @@
 > 拜託打顆星星吧 :star: ~
+
+## 更新地址（本项目自用，无需代理）
+
+在 Mihon / Tachiyomi 的「扩展 → 添加仓库」中填入下面这个地址（国内直连可用）：
+
+```
+https://gh-proxy.com/https://raw.githubusercontent.com/saber1008611/copymanga-copy20/main/index.min.json
+```
+
+备用镜像（同上，二选一即可）：
+
+```
+https://ghproxy.net/https://raw.githubusercontent.com/saber1008611/copymanga-copy20/main/index.min.json
+```
+
+> 说明：索引里的 APK 是相对路径，Mihon 会自动从同一镜像下载，所以更新全程无需代理。
+> 所有 APK 已统一为本仓库签名，如需从旧版（TheNano 签名）升级，请先卸载旧的扩展再安装本仓库版本。
+
 ## 說明 
-Tachiyomi/Mihon等系列的中文漫畫書源，現已支持拷貝漫畫/vomic/包子漫畫
+Tachiyomi/Mihon等系列的中文漫畫書源，現已支持拷貝漫畫/vomic/包子漫畫/JinmanTiantang/Komiic/Picacomic/WNACG/Zaimanhua/Zerobyw
 
 ## 用法
 **使用倉庫更新地址**
 
-`https://raw.githubusercontent.com/LittleSurvival/copymanga-copy20/repo/index.min.json`
+`https://raw.githubusercontent.com/LittleSurvival/copymanga-copy20/repo/index.min.json`（上游地址，国内需代理）
 
-若無法成功，則 **下載apk並安裝** ， 請去 [Releases](https://github.com/LittleSurvival/copymanga-copy20/releases) 下載APK。
+若無法成功，則 **下載apk並安裝** ， 請去 [apk](apk/) 目錄下載APK。
 
 ## 相關
 - [Telegram群](https://t.me/+ZOWwLAnYYvhlYzA9)

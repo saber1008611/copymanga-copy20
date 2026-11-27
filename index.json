@@ -2,10 +2,10 @@
   {
     "name": "Tachiyomi: CopyManga",
     "pkg": "eu.kanade.tachiyomi.extension.zh.copymanga",
-    "apk": "tachiyomi-zh.copymanga-v1.4.85.apk",
+    "apk": "tachiyomi-zh.copymanga-v1.6.87.apk",
     "lang": "zh",
-    "code": 85,
-    "version": "1.4.85",
+    "code": 87,
+    "version": "1.6.87",
     "nsfw": 1,
     "sources": [
       {
@@ -19,10 +19,10 @@
   {
     "name": "Tachiyomi: VomicMHPlus",
     "pkg": "eu.kanade.tachiyomi.extension.zh.vomicmh",
-    "apk": "tachiyomi-zh.vomicmh-v1.4.4.apk",
+    "apk": "tachiyomi-zh.vomicmh-v1.6.4.apk",
     "lang": "zh",
     "code": 4,
-    "version": "1.4.4",
+    "version": "1.6.4",
     "nsfw": 0,
     "sources": [
       {
@@ -64,6 +64,108 @@
         "lang": "zh",
         "name": "漫蛙2+",
         "baseUrl": "https://www.manwali.cc"
+      }
+    ]
+  },
+  {
+    "name": "Tachiyomi: Jinman Tiantang",
+    "pkg": "eu.kanade.tachiyomi.extension.zh.jinmantiantang",
+    "apk": "tachiyomi-zh.jinmantiantang-v1.6.64.apk",
+    "lang": "zh",
+    "code": 106064,
+    "version": "1.6.64",
+    "nsfw": 1,
+    "sources": [
+      {
+        "id": "106064",
+        "lang": "zh",
+        "name": "禁漫天堂",
+        "baseUrl": "https://18comic.vip"
+      }
+    ]
+  },
+  {
+    "name": "Tachiyomi: Komiic",
+    "pkg": "eu.kanade.tachiyomi.extension.zh.komiic",
+    "apk": "tachiyomi-zh.komiic-v1.6.11.apk",
+    "lang": "zh",
+    "code": 106011,
+    "version": "1.6.11",
+    "nsfw": 0,
+    "sources": [
+      {
+        "id": "106011",
+        "lang": "zh",
+        "name": "Komiic",
+        "baseUrl": "https://komiic.com"
+      }
+    ]
+  },
+  {
+    "name": "Tachiyomi: Picacomic",
+    "pkg": "eu.kanade.tachiyomi.extension.zh.picacomic",
+    "apk": "tachiyomi-zh.picacomic-v1.6.14.apk",
+    "lang": "zh",
+    "code": 106014,
+    "version": "1.6.14",
+    "nsfw": 1,
+    "sources": [
+      {
+        "id": "106014",
+        "lang": "zh",
+        "name": "哔咔漫画",
+        "baseUrl": "https://picacomic.com"
+      }
+    ]
+  },
+  {
+    "name": "Tachiyomi: WNACG",
+    "pkg": "eu.kanade.tachiyomi.extension.zh.wnacg",
+    "apk": "tachiyomi-zh.wnacg-v9.0.2.apk",
+    "lang": "zh",
+    "code": 900002,
+    "version": "9.0.2",
+    "nsfw": 1,
+    "sources": [
+      {
+        "id": "900002",
+        "lang": "zh",
+        "name": "绅士漫画",
+        "baseUrl": "https://www.wnacg.com"
+      }
+    ]
+  },
+  {
+    "name": "Tachiyomi: Zaimanhua",
+    "pkg": "eu.kanade.tachiyomi.extension.zh.zaimanhua",
+    "apk": "tachiyomi-zh.zaimanhua-v1.6.2.apk",
+    "lang": "zh",
+    "code": 106002,
+    "version": "1.6.2",
+    "nsfw": 0,
+    "sources": [
+      {
+        "id": "106002",
+        "lang": "zh",
+        "name": "在漫画",
+        "baseUrl": "https://www.zaimanhua.com"
+      }
+    ]
+  },
+  {
+    "name": "Tachiyomi: Zerobyw",
+    "pkg": "eu.kanade.tachiyomi.extension.zh.zerobyw",
+    "apk": "tachiyomi-zh.zerobyw-v9.0.1.apk",
+    "lang": "zh",
+    "code": 900001,
+    "version": "9.0.1",
+    "nsfw": 1,
+    "sources": [
+      {
+        "id": "900001",
+        "lang": "zh",
+        "name": "Zerobyw",
+        "baseUrl": "https://zerobyw.com"
       }
     ]
   }
