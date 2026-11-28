@@ -9,8 +9,9 @@
 | `copymanga/` | 拷贝漫画 | 1.6.88 | apktool 工程（该扩展没有公开源码，含改造） |
 | `komiic/` | Komiic | 1.6.11 | Kotlin 工程（上游原版，未修改） |
 | `mangaxiaosi/` | 漫小肆 | 1.6.4 | Kotlin 工程（keiyoushi 扩展结构，含直连镜像与自动域名更新改造） |
+| `vomicmh/` | vomic漫+ | 1.6.5 | apktool 工程（该扩展没有公开源码，含首次打开崩溃修复） |
 
-vomic漫+（1.6.4）、WNACG（9.0.2）、在漫画（1.6.2）、Zerobyw（9.0.1）这 4 个 APK 的版本号体系
+WNACG（9.0.2）、在漫画（1.6.2）、Zerobyw（9.0.1）这 3 个 APK 的版本号体系
 与 keiyoushi 上游不一致（例如 WNACG 上游是 1.6.x，这里是 9.0.x），是从另一个分支构建的，
 没有可对应的公开源码，因此本目录暂不收录，功能上也没有改动。
 
@@ -56,6 +57,21 @@ apksigner sign --ks <keystore> --ks-key-alias <alias> \
 
 版本号在 `copymanga/apktool.yml` 的 `versionCode` / `versionName`。
 
+### vomic漫+
+
+`vomicmh/` 同样是完整的 apktool 工程，构建方式与拷贝漫画一致：
+
+```bash
+apktool b source/vomicmh -o vomicmh.apk
+zipalign -f -p 4 vomicmh.apk aligned.apk
+apksigner sign --ks <keystore> --ks-key-alias mihonw \
+  --ks-pass pass:<storepass> --key-pass pass:<keypass> \
+  --v1-signing-enabled true --v2-signing-enabled true aligned.apk
+```
+
+改动只有 `smali/eu/kanade/tachiyomi/extension/zh/vomicmh/FilterKt.smali` 里的
+`getThemeFilter()`（见下方「vomic漫+ 1.6.5」），其余为原样反编译结果。
+
 ## 签名
 
 本仓库所有 APK 使用同一密钥签名，证书 SHA-256 指纹：
@@ -99,6 +115,54 @@ ecd95fa26aef3c531826efe7066a1f6a141fbb2e60109c9512142959985188ea
   `api.copy3000.com → api.copy2000.online`、热辣 `api.manga2025.com → api.2024manga.com`。
 - 默认线路由 `api.copy4000.com`（1.8s）改为 `api.copy2000.online`（1.0s，实测最快）。
 - 各线路仍可在扩展设置里手动切换。
+
+### vomic漫+ 1.6.5（2026-11-28）
+
+症状：首次打开源必定弹 `ArrayIndexOutOfBoundsException: length=0; index=0`，点「重试」后即正常。
+
+这个扩展没有公开源码（dex 的 Kotlin metadata 指向私有仓库 `extensions-source-nano`），
+从字节码定位到的根因是一处竞态：
+
+- `FilterKt.themeFilter` 是静态数组，初值 `new Tag[0]`（长度 0）。
+- `resetThemeFilter(client)` 不阻塞：它只是 `ThreadsKt.thread$default { ... }` 起个后台线程去拉
+  `http://43.143.245.32/pics/c/getCatList`。`getFilterList(client)` 看到数组为空就调它，然后**立刻**
+  返回一个只含 `RefreshThemeInfo` 占位项（此时没有 `ThemeFilter`）的过滤器列表。
+- `VomicMHPlus.searchMangaRequest(...)` 取 `themeIndex = filters.firstOrNull<ThemeFilter>()?.state ?: 0`，
+  然后无条件 `FilterKt.getThemeFilter()[themeIndex].pathWord`。后台线程还没把分类填回来时，
+  这里就是对空数组取 `[0]` —— 正好是 `length=0; index=0`（`themeFilter` 是该扩展里唯一可能长度为 0 的数组）。
+  后台线程跑完后再点重试，数组已有元素，所以「重试就好」。
+
+修法只改 `FilterKt.smali` 的一个方法体：`getThemeFilter()` 遇到空数组时返回 `["全部" / "0"]` 兜底，
+不再把长度 0 的数组交给调用方：
+
+```smali
+.method public static final getThemeFilter()[Leu/kanade/tachiyomi/extension/zh/vomicmh/Tag;
+    .locals 3
+
+    sget-object v0, Leu/kanade/tachiyomi/extension/zh/vomicmh/FilterKt;->themeFilter:[Leu/kanade/tachiyomi/extension/zh/vomicmh/Tag;
+
+    array-length v1, v0
+
+    if-nez v1, :cond_0
+
+    new-instance v0, Leu/kanade/tachiyomi/extension/zh/vomicmh/Tag;
+
+    const-string v1, "全部"
+
+    const-string v2, "0"
+
+    invoke-direct {v0, v1, v2}, Leu/kanade/tachiyomi/extension/zh/vomicmh/Tag;-><init>(Ljava/lang/String;Ljava/lang/String;)V
+
+    filled-new-array {v0}, [Leu/kanade/tachiyomi/extension/zh/vomicmh/Tag;
+
+    move-result-object v0
+
+    :cond_0
+    return-object v0
+.end method
+```
+
+效果：首次请求按「全部」题材出列表（不再崩），后台线程填好分类后，下一次拿到的过滤器列表就是真正的题材列表。
 
 ### 漫小肆 1.6.4（2026-11-28）
 

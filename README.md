@@ -59,7 +59,7 @@ Tachiyomi/Mihon等系列的中文漫畫書源，現已支持拷貝漫畫/漫小�
 + WebView 連結固定使用桌面版，移除客戶端類型設定
 <!-- module:copymanga:end -->
 <!-- module:vomicmh:start -->
-## vomic漫 v1.4.4
+## vomic漫 v1.6.5
 
 > Info
 + 使用前請先至插件設定登入帳號
@@ -69,6 +69,7 @@ Tachiyomi/Mihon等系列的中文漫畫書源，現已支持拷貝漫畫/漫小�
 + 支援簡繁轉換（搜尋支持自動轉成簡體）
 
 > Update
++ 修正首次打開必定彈 `ArrayIndexOutOfBoundsException: length=0; index=0`（點重試才正常）的問題
 + 更新社群資訊
 <!-- module:vomicmh:end -->
 <!-- module:mangaxiaosi:start -->
