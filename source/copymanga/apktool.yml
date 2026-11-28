@@ -1,5 +1,5 @@
 version: 2.11.1
-apkFileName: tachiyomi-zh.copymanga-v1.6.87.apk
+apkFileName: tachiyomi-zh.copymanga-v1.6.89.apk
 isFrameworkApk: false
 usesFramework:
   ids:
@@ -12,8 +12,8 @@ packageInfo:
   forcedPackageId: 127
   renameManifestPackage: null
 versionInfo:
-  versionCode: 88
-  versionName: 1.6.88
+  versionCode: 89
+  versionName: 1.6.89
 sharedLibrary: false
 sparseResources: false
 compactEntries: false

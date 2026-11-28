@@ -6,7 +6,7 @@
 |---|---|---|---|
 | `jinmantiantang/` | 禁漫天堂 | 1.6.65 | Kotlin 工程（keiyoushi 扩展结构，含改造） |
 | `picacomic/` | 哔咔漫画 | 1.6.16 | Kotlin 工程（keiyoushi 扩展结构，含改造） |
-| `copymanga/` | 拷贝漫画 | 1.6.88 | apktool 工程（该扩展没有公开源码，含改造） |
+| `copymanga/` | 拷贝漫画 | 1.6.89 | apktool 工程（该扩展没有公开源码，含改造 + 新增自动选线拦截器） |
 | `komiic/` | Komiic | 1.6.11 | Kotlin 工程（上游原版，未修改） |
 | `mangaxiaosi/` | 漫小肆 | 1.6.4 | Kotlin 工程（keiyoushi 扩展结构，含直连镜像与自动域名更新改造） |
 | `vomicmh/` | vomic漫+ | 1.6.5 | apktool 工程（该扩展没有公开源码，含首次打开崩溃修复） |
@@ -56,6 +56,30 @@ apksigner sign --ks <keystore> --ks-key-alias <alias> \
 ```
 
 版本号在 `copymanga/apktool.yml` 的 `versionCode` / `versionName`。
+
+`copymanga/assets/` 里的七个 `*.txt` 是简繁转换词典（`pinyin.txt`、`polyphone.txt`、
+`simp.txt`、`simplified.txt`、`trad.txt`、`traditional.txt`、`unknown.txt`），
+**不能删**，删了搜索与简繁转换会直接失效；它们已经从 1.6.88 的 APK 里还原到工程里。
+
+新增的自动选线拦截器用 Java 写、编译后再回填成 smali：
+
+```bash
+# 1. 编译（必须带 -encoding UTF-8，okhttp 代码还要 kotlin-stdlib 在 classpath 里）
+javac -encoding UTF-8 --release 8 -nowarn \
+  -cp "<okhttp-4.12.0.jar>;<kotlin-stdlib-1.9.20.jar>" -d out \
+  java-src/eu/kanade/tachiyomi/extension/zh/copymanga/interceptor/AutoDomainInterceptor.java
+
+# 2. dex
+d8 --min-api 21 --lib <android-34/android.jar> --lib <okhttp-4.12.0.jar> \
+  --output dex out/eu/kanade/tachiyomi/extension/zh/copymanga/interceptor/*.class
+
+# 3. 反编译成 smali（apktool 自带的 baksmali 被 shadow 过、没有 main，只能借壳）
+#    把 dex 塞进任意小 apk 的 classes.dex，再 apktool d -r 出来，
+#    把 AutoDomainInterceptor.smali / AutoDomainInterceptor$1.smali 复制到
+#    smali/eu/kanade/tachiyomi/extension/zh/copymanga/interceptor/
+```
+
+改完 Java 一定要重新回填 smali，否则 `apktool b` 用的还是旧的 smali。最后照上面三步打包签名。
 
 ### vomic漫+
 
@@ -115,6 +139,31 @@ ecd95fa26aef3c531826efe7066a1f6a141fbb2e60109c9512142959985188ea
   `api.copy3000.com → api.copy2000.online`、热辣 `api.manga2025.com → api.2024manga.com`。
 - 默认线路由 `api.copy4000.com`（1.8s）改为 `api.copy2000.online`（1.0s，实测最快）。
 - 各线路仍可在扩展设置里手动切换。
+
+### 拷贝漫画 1.6.89（2026-11-28，自动选线）
+
+1.6.88 及以前是**纯手动选线**：`ApiRepo.getApiUrl()` 直接返回
+`PreferencesKt.getHttpApiDomain(prefs) + "/api/v3"`，选错线路只会看到
+「請切換節點 / 請嘗試切換API域名」的提示，得自己去设置页挑。
+
+1.6.89 在 OkHttp 的出站末端加了一层拦截器 `interceptor/AutoDomainInterceptor`：
+
+- **探测**：首个请求经过时，对同组六条线路（`api.copy2000.online`、`api.copy-manga.com`、
+  `api.copy202601.com`、`api.copy4000.com`、`api.copy5000.com`、`mapi.copy2000.site`）
+  各起一个线程请求 `https://<host>/api/v3/comics?limit=1&offset=0`，
+  **先响应回来且返回合法 JSON 的那条即被选中**（整体上限 2.5s）。只探测一次。
+- **校验**：2xx 还要求 `Content-Type` 含 `json` 且正文含 `"code"`。这条很关键——
+  停放页/劫持页会返回 200 + HTML，不校验就会选中一个坏线路（禁漫 1.6.65 踩过同样的坑）。
+- **换线**：运行中该线路连接异常 / 5xx / 返回非 JSON，会自动换成组内另一条重试一次。
+- **不介入**：手动选「國際服 / 熱辣漫畫 / 自定義域名」时，`host` 不在池内，请求原样透传。
+- 拦截器用 Java 写，编译成 dex 再反编译成 smali 回填（见上面「拷贝漫画」构建段）。
+
+实测（2026-11-28，无代理、带插件头）：探测到首个请求完成 2.5s（其中探测约 1.3s），
+之后每个请求 0.3s 左右，选中 `api.copy2000.online`。
+
+> 热辣漫畫组（`mapi.hotmangasd.com` 等）跟拷贝不是同一套 API：带热辣头请求
+> `/api/v3/comics` 一律返回 `200 + text/html + "error"`，所以没有做「无图自动切热辣」——
+> 切过去也只会拿到错误响应。
 
 ### vomic漫+ 1.6.5（2026-11-28）
 

@@ -418,6 +418,17 @@
     move-result-object v0
 
     .line 74
+    new-instance v1, Leu/kanade/tachiyomi/extension/zh/copymanga/interceptor/AutoDomainInterceptor;
+
+    invoke-direct {v1}, Leu/kanade/tachiyomi/extension/zh/copymanga/interceptor/AutoDomainInterceptor;-><init>()V
+
+    check-cast v1, Lokhttp3/Interceptor;
+
+    invoke-virtual {v0, v1}, Lokhttp3/OkHttpClient$Builder;->addInterceptor(Lokhttp3/Interceptor;)Lokhttp3/OkHttpClient$Builder;
+
+    move-result-object v0
+
+    .line 75
     invoke-virtual {v0}, Lokhttp3/OkHttpClient$Builder;->build()Lokhttp3/OkHttpClient;
 
     move-result-object v0
