@@ -1,0 +1,5 @@
+# 简繁转换词典等运行时资源必须逐字节保持原样，禁止任何行尾转换
+source/*/assets/* -text
+*.png binary
+*.apk binary
+*.jks binary
