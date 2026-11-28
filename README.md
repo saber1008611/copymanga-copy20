@@ -18,7 +18,7 @@ https://ghproxy.net/https://raw.githubusercontent.com/saber1008611/copymanga-cop
 > 所有 APK 已统一为本仓库签名，如需从旧版（TheNano 签名）升级，请先卸载旧的扩展再安装本仓库版本。
 
 ## 說明 
-Tachiyomi/Mihon等系列的中文漫畫書源，現已支持拷貝漫畫/vomic/JinmanTiantang/Komiic/Picacomic/WNACG/Zaimanhua/Zerobyw
+Tachiyomi/Mihon等系列的中文漫畫書源，現已支持拷貝漫畫/漫小肆/vomic/JinmanTiantang/Komiic/Picacomic/WNACG/Zaimanhua/Zerobyw
 
 ## 用法
 **使用倉庫更新地址**
@@ -28,7 +28,7 @@ Tachiyomi/Mihon等系列的中文漫畫書源，現已支持拷貝漫畫/vomic/J
 若無法成功，則 **下載apk並安裝** ， 請去 [apk](apk/) 目錄下載APK。
 
 ## 源碼
-禁漫天堂 / 哔咔漫画 / 拷贝漫画 的源碼在 [source](source/) 目錄，含本次線路改造說明與無代理實測記錄，可自行編譯。
+禁漫天堂 / 哔咔漫画 / 拷贝漫画 / 漫小肆 的源碼在 [source](source/) 目錄，含本次線路改造說明與無代理實測記錄，可自行編譯。
 
 ## 相關
 - [Telegram群](https://t.me/+ZOWwLAnYYvhlYzA9)
@@ -71,6 +71,19 @@ Tachiyomi/Mihon等系列的中文漫畫書源，現已支持拷貝漫畫/vomic/J
 > Update
 + 更新社群資訊
 <!-- module:vomicmh:end -->
+<!-- module:mangaxiaosi:start -->
+## 漫小肆 v1.6.4
+
+> Info
++ 默認線路已換成國內可直連的鏡像（`www.jjmhw13.one`），備用 `www.jjmhw9.top`
++ 域名自動更新：啟動時從站點發佈頁 `mxs8.cc` 取當前可用鏡像，站點換域名無需重新安裝擴展
++ 支持熱門總榜／最新更新／分類篩選（題材・地區・連載狀態）／關鍵字搜索
++ 沿用官方源的 source id，從官方版換過來書架與閱讀進度仍然對得上
+
+> Update
++ 官方三個鏡像（`www.jjmhw2.top` / `www.jjmh.top` / `mxs13.cc`）國內直連全部失效，改用實測可直連的鏡像
++ 移除寫死的域名白名單，站點新域名的連結可直接打開
+<!-- module:mangaxiaosi:end -->
 
 > Q&A
 + [New] : 為何把熱辣源併進拷貝，不做獨立新源? 由於兩者後端和漫畫存儲模式近乎一模一樣，且搬遷會導致某些無端麻煩，不如直接用api域名併入

@@ -134,5 +134,22 @@
         "baseUrl": "https://zerobyw.com"
       }
     ]
+  },
+  {
+    "name": "Tachiyomi: MangaXiaoSi",
+    "pkg": "eu.kanade.tachiyomi.extension.zh.mangaxiaosi",
+    "apk": "tachiyomi-zh.mangaxiaosi-v1.6.4.apk",
+    "lang": "zh",
+    "code": 106004,
+    "version": "1.6.4",
+    "nsfw": 1,
+    "sources": [
+      {
+        "id": "1939536259784675646",
+        "lang": "zh",
+        "name": "漫小肆",
+        "baseUrl": "https://www.jjmhw13.one"
+      }
+    ]
   }
 ]

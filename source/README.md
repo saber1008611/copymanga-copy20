@@ -8,6 +8,7 @@
 | `picacomic/` | 哔咔漫画 | 1.6.16 | Kotlin 工程（keiyoushi 扩展结构，含改造） |
 | `copymanga/` | 拷贝漫画 | 1.6.88 | apktool 工程（该扩展没有公开源码，含改造） |
 | `komiic/` | Komiic | 1.6.11 | Kotlin 工程（上游原版，未修改） |
+| `mangaxiaosi/` | 漫小肆 | 1.6.4 | Kotlin 工程（keiyoushi 扩展结构，含直连镜像与自动域名更新改造） |
 
 vomic漫+（1.6.4）、WNACG（9.0.2）、在漫画（1.6.2）、Zerobyw（9.0.1）这 4 个 APK 的版本号体系
 与 keiyoushi 上游不一致（例如 WNACG 上游是 1.6.x，这里是 9.0.x），是从另一个分支构建的，
@@ -27,6 +28,19 @@ vomic漫+（1.6.4）、WNACG（9.0.2）、在漫画（1.6.2）、Zerobyw（9.0.1
 
 产物在 `src/zh/<name>/build/outputs/apk/release/`，构建时用的是上游的开发密钥，
 必须用本仓库的密钥重新签名后才能覆盖安装（见下）。
+
+### 漫小肆
+
+同样基于 keiyoushi 上游的 `src/zh/mangaxiaosi`，把 `mangaxiaosi/` 整个目录放回上游仓库的
+`src/zh/` 下，然后：
+
+```bash
+./gradlew :src:zh:mangaxiaosi:assembleRelease
+```
+
+`build.gradle.kts` 里显式写了 `id = 1939536259784675646L`（官方源的 source id）——
+keiyoushi 的 id 是由 `name + lang + versionId` 哈希算出来的，改显示名会连带改 id，
+显式固定才能让从官方扩展换过来的书架/阅读进度继续对得上。
 
 ### 拷贝漫画
 
@@ -85,6 +99,49 @@ ecd95fa26aef3c531826efe7066a1f6a141fbb2e60109c9512142959985188ea
   `api.copy3000.com → api.copy2000.online`、热辣 `api.manga2025.com → api.2024manga.com`。
 - 默认线路由 `api.copy4000.com`（1.8s）改为 `api.copy2000.online`（1.0s，实测最快）。
 - 各线路仍可在扩展设置里手动切换。
+
+### 漫小肆 1.6.4（2026-11-28）
+
+官方源（keiyoushi `src/zh/mangaxiaosi`，1.6.3）写死了三个镜像，国内直连全部不可用：
+
+| 官方镜像 | 无代理实测 |
+|---|---|
+| `www.jjmhw2.top` | TLS 握手被 RST（远程主机强迫关闭连接） |
+| `www.jjmh.top` | 同上 |
+| `mxs13.cc` | 15s 超时 |
+
+改造三件事：
+
+- **默认镜像换成实测可直连的域名**：`www.jjmhw13.one`（首选）、`www.jjmhw9.top`（备用），
+  写在 `build.gradle.kts` 的 `baseUrl { mirrors(...) }` 里。
+- **域名自动更新**：站点把当前域名挂在自己的发布页 `mxs8.cc`（标题「網址發佈頁」）上，
+  所以在 `MangaXiaoSi.kt` 里实现了 keiyoushi 的 `fetchBaseUrls`：每次启动并发抓
+  `https://mxs8.cc` 与 `https://www.mxs8.cc`，校验标题必须是发布页，取出页面上所有
+  `a[href]` 中属于本站域名的 origin，去重后按站点给出的顺序并发探活，作为镜像列表返回
+  （第一条即默认）。全部探活失败时仍返回站点顺序，供下次启动或手动切换。
+  这样站点再换域名不用重新发版；扩展本身仍可通过本仓库索引正常升级。
+- **不再写死域名白名单**：上游的 `LINK_HOSTS` 是三个字面量，`getMangaByUrl` 遇到不认识的
+  主机名直接返回 `null`，粘贴新域名链接会打不开。改成按规则匹配
+  `^(?:www\.)?(?:jjmhw?\d*|mxs\d*)\.(?:top|one|cc|com|net)$` 加上当前选中的镜像主机名，
+  域名序号变化（jjmhw13 → jjmhw15 之类）也能识别。
+
+显示名从 `Manga Xiao Si` 改为「漫小肆」，source id 保持不变（见上）。
+
+## 无代理实测记录（2026-11-28，漫小肆）
+
+| 项目 | 结果 |
+|---|---|
+| 发布页 `mxs8.cc` | 3/3 HTTP 200，1.3–1.6s（`www.mxs8.cc` 同样 3/3） |
+| 主站 `www.jjmhw13.one` | 4/4 HTTP 200，1.66–2.93s |
+| 备用 `www.jjmhw9.top` | 4 次仅 1 次 200，其余 TLS 握手被 RST；`jjmhw8/10/11/12.top`、`jjmhw10–14.one` 全部连不通 |
+| 已废域名 `mxs7.cc` | 200 但已被他人接管（title 变成「80s电影」），不可使用 |
+| 榜单 `/rank` | HTTP 200，117499 字节，108 个条目 |
+| 最新 `/update?page=1` | HTTP 200，44 个条目，有 `a#nextPage` |
+| 分类 `/booklist?page=1` | HTTP 200，56 个条目，有 `a#nextPage` |
+| 搜索 `/search?keyword=秘密` | HTTP 200，40 个条目 |
+| 详情 `/book/418` | HTTP 200，15149 字节，含 `banner_detail_form` 与 `detail-list-select`，首章 `/chapter/16124` |
+| 章节 `/chapter/16124` | HTTP 200，11385 字节，`.comicpage` 内 `data-original` 指向同域 `/static/upload/...jpg` |
+| 正文图 | `https://www.jjmhw13.one/static/upload/book/418/16124/407243.jpg` HTTP 200 / 174993 字节 JPEG（图片与页面同域，无独立图床） |
 
 ## 无代理实测记录（2026-11-27）
 
