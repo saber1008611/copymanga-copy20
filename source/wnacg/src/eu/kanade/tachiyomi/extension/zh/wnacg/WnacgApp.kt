@@ -40,6 +40,10 @@ abstract class WnacgApp :
     ConfigurableSource {
     private val preferences = getPreferences { }
 
+    // 接口與圖片都是「誰快用誰」：真實請求耗時就是樣本，啟動後幾次請求內就收斂到最快的線路
+    private val apiPicker = LinePicker(API_SEEDS.mapNotNull { it.toHttpUrlOrNull()?.host })
+    private val imagePicker = LinePicker(preferences.imageDomains)
+
     override fun Headers.Builder.configureHeaders(): Headers.Builder = set("User-Agent", USER_AGENT)
 
     override suspend fun fetchBaseUrls(client: OkHttpClient): List<String> {
@@ -75,10 +79,12 @@ abstract class WnacgApp :
                         }.filter(String::isNotEmpty)
                 if (imgDomains.isNotEmpty()) {
                     // 官方给的第一项（qy0.ru）在国内直连是死的，先按实测可用性重排，避免默认图片域名不可用。
+                    val ordered = reachableFirst(client, imgDomains)
                     preferences
                         .edit()
-                        .putString(IMG_DOMAINS_PREF, reachableFirst(client, imgDomains).joinToString(","))
+                        .putString(IMG_DOMAINS_PREF, ordered.joinToString(","))
                         .apply()
+                    imagePicker.reset(ordered)
                 }
 
                 val apiDomains =
@@ -90,6 +96,7 @@ abstract class WnacgApp :
                         .edit()
                         .putString(API_DOMAINS_PREF, apiDomains.joinToString(","))
                         .apply()
+                    apiPicker.reset(apiDomains.mapNotNull { it.toHttpUrlOrNull()?.host })
                     return apiDomains
                 }
             } catch (_: Exception) {
@@ -316,8 +323,6 @@ abstract class WnacgApp :
         addInterceptor(::handleImageHostFailure)
     }
 
-    @Volatile private var autoHost: String? = null
-
     private val apiBaseUrls: List<String>
         get() = (preferences.apiDomains + API_SEEDS)
             .map { it.trimEnd('/') }
@@ -325,26 +330,14 @@ abstract class WnacgApp :
             .distinct()
 
     private val apiHosts: Set<String>
-        get() = (apiBaseUrls + baseUrl).mapNotNull { it.toHttpUrlOrNull()?.host }.toSet()
+        get() = (apiBaseUrls + baseUrl).mapNotNull { it.toHttpUrlOrNull()?.host }.toSet() + apiPicker.order()
 
     private fun apiBase(): String = preferences.apiLine
         .takeIf { it.isNotEmpty() }
-        ?: autoHost
-        ?: apiBaseUrls.firstOrNull()
-        ?: baseUrl
-
-    private fun nextApiBase(failedHost: String): String? = apiBaseUrls.firstOrNull {
-        it.toHttpUrlOrNull()?.host != failedHost
-    }
-
-    private fun switchApiHost(failedHost: String) {
-        if (autoHost?.toHttpUrlOrNull()?.host != failedHost) {
-            autoHost = nextApiBase(failedHost)
-        }
-    }
+        ?: "https://${apiPicker.best()}"
 
     /**
-     * 接口線路自動切換：主動失敗（連線中斷）就換下一條；5xx 也換一條並重試一次。
+     * 接口線路自動切換：按實測耗時排序，最快的一台失敗就換下一台並重試一次；
      * 手動選了線路時不動使用者的選擇。
      */
     private fun handleApiHostFailure(chain: Interceptor.Chain): Response {
@@ -352,20 +345,23 @@ abstract class WnacgApp :
         val url = request.url
         if (url.host !in apiHosts) return chain.proceed(request)
 
+        val manual = preferences.apiLine.isNotEmpty()
+        val started = System.nanoTime()
         val response = try {
             chain.proceed(request)
         } catch (e: IOException) {
-            if (!chain.call().isCanceled()) switchApiHost(url.host)
+            if (!chain.call().isCanceled()) apiPicker.fail(url.host)
             throw e
         }
+        val elapsed = (System.nanoTime() - started) / 1_000_000.0
+        if (response.isSuccessful) apiPicker.record(url.host, elapsed)
 
-        if (preferences.apiLine.isNotEmpty()) return response
+        if (manual) return response
         if (request.method != "GET" || response.code < 500 || response.priorResponse != null) return response
         if (chain.call().isCanceled()) return response
 
-        val next = nextApiBase(url.host) ?: return response
-        val nextHost = next.toHttpUrlOrNull()?.host ?: return response
-        autoHost = next
+        apiPicker.fail(url.host, 30_000L)
+        val nextHost = apiPicker.order().firstOrNull { it != url.host } ?: return response
         response.close()
         return chain.proceed(
             request
@@ -376,8 +372,8 @@ abstract class WnacgApp :
     }
 
     /**
-     * 圖片域名自動切換：當前圖片域名取不到圖（連不上、非圖片、404/5xx）時，
-     * 依序換到設定裡的其他鏡像，最多再試 3 個。
+     * 圖片域名自動切換：按實測耗時排序（手動選了鏡像就只走那一個），
+     * 取不到圖（連不上、非圖片、404/5xx）就換下一個，失敗的進冷卻。
      */
     private fun handleImageHostFailure(chain: Interceptor.Chain): Response {
         val request = chain.request()
@@ -387,13 +383,9 @@ abstract class WnacgApp :
             ?: return chain.proceed(request)
         val prefix = if (url.host == current) "" else url.host.removeSuffix(".$current")
 
-        val hosts = buildList {
-            add(url.host)
-            domains
-                .filterNot { it == current }
-                .take(3)
-                .forEach { add(if (prefix.isEmpty()) it else "$prefix.$it") }
-        }
+        val manual = preferences.imageDomain
+        val order = if (manual.isNotEmpty()) listOf(manual) else imagePicker.order()
+        val hosts = order.distinct().map { if (prefix.isEmpty()) it else "$prefix.$it" }
 
         var last: Exception? = null
         for (host in hosts) {
@@ -403,19 +395,32 @@ abstract class WnacgApp :
             } else {
                 request.newBuilder().url(url.newBuilder().host(host).build()).build()
             }
+            val bare = bareDomain(host, prefix)
+            val started = System.nanoTime()
             val response = try {
                 chain.proceed(attempt)
             } catch (e: IOException) {
                 if (chain.call().isCanceled()) throw e
+                imagePicker.fail(bare)
                 last = e
                 continue
             }
-            if (isImageResponse(response)) return response
+            if (isImageResponse(response)) {
+                imagePicker.record(bare, (System.nanoTime() - started) / 1_000_000.0)
+                return response
+            }
             response.close()
+            imagePicker.fail(bare, 30_000L)
             last = IOException("image HTTP ${response.code} @ $host")
         }
         throw last as? IOException ?: IOException("image host unavailable")
     }
+
+    private fun bareDomain(host: String, prefix: String): String =
+        if (prefix.isEmpty()) host else host.removeSuffix(".$prefix")
+
+    /** 圖片域名：手動指定優先，否則用實測最快的那台。 */
+    private fun imageHost(): String = preferences.imageDomain.ifEmpty { imagePicker.best() }
 
     private fun isImageResponse(response: Response): Boolean =
         response.isSuccessful && response.body.contentType()?.type?.startsWith("image") == true
@@ -492,7 +497,7 @@ abstract class WnacgApp :
                 else -> return normalized
             }
 
-        val domain = preferences.imageDomain
+        val domain = imageHost()
         val newHost = if (prefix.isEmpty()) domain else "$prefix.$domain"
         return url
             .newBuilder()

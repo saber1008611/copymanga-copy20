@@ -32,12 +32,11 @@ val SharedPreferences.imageDomains: List<String>
             ?: DEFAULT_IMG_DOMAINS
     }
 
+/**
+ * 手動指定的圖片鏡像；空字串表示「自動」（按實測耗時選最快）。
+ */
 val SharedPreferences.imageDomain: String
-    get() {
-        return getString(IMG_DOMAIN_PREF, null)
-            ?.takeIf { it in imageDomains }
-            ?: imageDomains.first()
-    }
+    get() = getString(IMG_DOMAIN_PREF, "")?.takeIf { it in imageDomains } ?: ""
 
 val SharedPreferences.useLq: Boolean
     get() = getBoolean(LQ_PREF, false)
@@ -78,10 +77,10 @@ fun imageDomainPreference(
 ): ListPreference = ListPreference(context).apply {
     key = IMG_DOMAIN_PREF
     title = "圖片鏡像"
-    entries = domains.toTypedArray()
-    entryValues = domains.toTypedArray()
+    entries = arrayOf("自動（測速選最快）") + domains.toTypedArray()
+    entryValues = arrayOf("") + domains.toTypedArray()
     summary = "%s"
-    setDefaultValue(domains.first())
+    setDefaultValue("")
 }
 
 fun lowQualityPreference(context: Context): SwitchPreferenceCompat = SwitchPreferenceCompat(context).apply {

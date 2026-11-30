@@ -7,7 +7,8 @@ plugins {
 keiyoushi {
     name = "WNACG"
     // 旧的紳士漫畫 APK 是 versionCode 900002（9.0.2），原地替换必须大于它才能覆盖升级。
-    versionCode = 900003
+    // 900003：换成 APP 接口版；900004：接口/图片改成「谁快用谁」的实测选线。
+    versionCode = 900004
     contentWarning = ContentWarning.NSFW
     libVersion = "1.6"
 

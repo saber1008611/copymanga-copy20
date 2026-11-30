@@ -1,4 +1,4 @@
-﻿import io.github.keiyoushi.gradle.api.ContentWarning
+import io.github.keiyoushi.gradle.api.ContentWarning
 
 plugins {
     alias(kei.plugins.extension)
@@ -6,7 +6,7 @@ plugins {
 
 keiyoushi {
     name = "Picacomic"
-    versionCode = 17
+    versionCode = 18
     contentWarning = ContentWarning.NSFW
     libVersion = "1.6"
 

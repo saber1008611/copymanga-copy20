@@ -36,10 +36,10 @@
   {
     "name": "Tachiyomi: Jinman Tiantang",
     "pkg": "eu.kanade.tachiyomi.extension.zh.jinmantiantang",
-    "apk": "tachiyomi-zh.jinmantiantang-v1.6.66.apk",
+    "apk": "tachiyomi-zh.jinmantiantang-v1.6.67.apk",
     "lang": "zh",
-    "code": 106066,
-    "version": "1.6.66",
+    "code": 106067,
+    "version": "1.6.67",
     "nsfw": 1,
     "sources": [
       {
@@ -70,10 +70,10 @@
   {
     "name": "Tachiyomi: Picacomic",
     "pkg": "eu.kanade.tachiyomi.extension.zh.picacomic",
-    "apk": "tachiyomi-zh.picacomic-v1.6.17.apk",
+    "apk": "tachiyomi-zh.picacomic-v1.6.18.apk",
     "lang": "zh",
-    "code": 106017,
-    "version": "1.6.17",
+    "code": 106018,
+    "version": "1.6.18",
     "nsfw": 1,
     "sources": [
       {
@@ -87,10 +87,10 @@
   {
     "name": "Tachiyomi: WNACG",
     "pkg": "eu.kanade.tachiyomi.extension.zh.wnacg",
-    "apk": "tachiyomi-zh.wnacg-v1.6.900003.apk",
+    "apk": "tachiyomi-zh.wnacg-v1.6.900004.apk",
     "lang": "zh",
-    "code": 1006003,
-    "version": "1.6.900003",
+    "code": 1006004,
+    "version": "1.6.900004",
     "nsfw": 1,
     "sources": [
       {

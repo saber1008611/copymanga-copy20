@@ -68,10 +68,10 @@ abstract class JinmantiantangApp :
 
     override fun OkHttpClient.Builder.configureClient() = apply {
         addInterceptor(ScrambledImageInterceptor)
-        addInterceptor(ImageHostFailoverInterceptor)
+        addInterceptor(ImageHostFailoverInterceptor(imagePicker) { imageHost() })
         addInterceptor(::handleApiHostFailure)
         rateLimit(3, 2.seconds) {
-            it.host == autoHost || it.host in DEFAULT_SERVERS ||
+            it.host in DEFAULT_SERVERS || it.host in AUTO_IMAGE_HOSTS ||
                 (preferences.apiLine.isNotEmpty() && it.host == preferences.apiLine)
         }
     }
@@ -93,8 +93,12 @@ abstract class JinmantiantangApp :
         return MangasPage(mangas, list.content.size >= PAGE_SIZE)
     }
 
-    // The site's own image CDN: its cover urls stay the same, unlike the API's rotating image hosts
-    private val coverHost get() = "https://cdn-msp.${baseUrl.toHttpUrl().host}"
+    // Covers used to be pinned to the selected mirror's own CDN (`cdn-msp.<mirror>`), so switching to a
+    // mirror whose CDN is blocked killed every cover. They now follow the measured-fastest image host.
+    private val coverHost get() = "https://${imageHost()}"
+
+    /** 手动选中的图片线路优先；"自动" 时按实测耗时取最快的一台。 */
+    private fun imageHost(): String = preferences.imageLine.ifEmpty { imagePicker.best() }
 
     private fun List<SManga>.filterGenre(): List<SManga> {
         val removedGenres = preferences.blockList
@@ -188,9 +192,8 @@ abstract class JinmantiantangApp :
     }
 
     private fun String.applyImageLine(): String {
-        val host = preferences.imageLine
-        if (host.isEmpty()) return this
         val url = toHttpUrlOrNull() ?: return this
+        val host = imageHost()
         if (url.host == host) return this
         return url.newBuilder().host(host).build().toString()
     }
@@ -234,12 +237,22 @@ abstract class JinmantiantangApp :
 
     private val hostMutex = Mutex()
 
-    @Volatile private var autoHost: String? = null
+    @Volatile private var serversLoaded = false
+
+    /** API 线路：按真实请求耗时排序，谁快用谁；图床同理，封面与章节图共用。 */
+    private val apiPicker = LinePicker(DEFAULT_SERVERS)
+    private val imagePicker = LinePicker(AUTO_IMAGE_HOSTS)
 
     private suspend fun apiHost(): String {
         preferences.apiLine.takeIf(String::isNotEmpty)?.let { return it }
-        return autoHost ?: hostMutex.withLock {
-            autoHost ?: fetchServers().ifEmpty { DEFAULT_SERVERS }.random().also { autoHost = it }
+        return hostMutex.withLock {
+            if (!serversLoaded) {
+                // 线路表拿到了新域名就换掉候选池，拿不到则沿用内置快照
+                apiPicker.reset(fetchServers())
+                serversLoaded = true
+            }
+            // 每次取当前实测最快的一台：没测过的先被采样一次，测过之后按 EWMA 耗时排
+            apiPicker.best()
         }
     }
 
@@ -249,20 +262,23 @@ abstract class JinmantiantangApp :
         val response = try {
             chain.proceed(request)
         } catch (e: IOException) {
-            // A transport failure on the active API host forces discovery on the next request.
-            if (!chain.call().isCanceled() && url.host == autoHost) autoHost = null
+            // A transport failure on the active API host forces a new pick on the next request.
+            if (!chain.call().isCanceled()) {
+                apiPicker.fail(url.host)
+                serversLoaded = false
+            }
             throw e
         }
         if (preferences.apiLine.isNotEmpty()) return response
-        if (response.code != 503 || request.method != "GET" || url.host != autoHost) return response
+        if (response.code != 503 || request.method != "GET") return response
         if (chain.call().isCanceled() || response.request.url != url || response.priorResponse?.code == 503) return response
         if (request.header("Authorization") != null || request.header("Cookie") != null) return response
         if (response.header("Retry-After") != null || response.header("Cf-Mitigated").equals("challenge", ignoreCase = true)) return response
 
         // A catalogue node can return 503 while another node is still serving the same list.
-        val fallbackHost = DEFAULT_SERVERS.filterNot { it == url.host }.randomOrNull() ?: return response
+        apiPicker.fail(url.host, 30_000L)
+        val fallbackHost = apiPicker.order().firstOrNull { it != url.host } ?: return response
         val fallbackUrl = url.newBuilder().host(fallbackHost).build()
-        autoHost = fallbackHost
         response.close()
         return chain.proceed(request.newBuilder().url(fallbackUrl).build())
     }
@@ -304,18 +320,28 @@ abstract class JinmantiantangApp :
 
     private suspend inline fun <reified T> apiGet(url: HttpUrl, token: String? = null): T {
         val manual = preferences.apiLine.isNotEmpty()
-        var target = url
+        // 自动模式：按实测耗时顺序最多试 3 台，连不上或返回 5xx 就换下一台；手动模式只走选中的那条
+        val candidates = if (manual) listOf(url.host) else apiPicker.order().take(3)
         var last: IOException? = null
-        repeat(2) { attempt ->
+        for (host in candidates) {
+            val target = if (host == url.host) url else url.newBuilder().host(host).build()
             val timestamp = timestamp()
-            try {
-                return client.get(target, apiHeaders(timestamp, token), Fetch.XHR).decode(timestamp)
+            val started = System.nanoTime()
+            val response = try {
+                client.get(target, apiHeaders(timestamp, token), Fetch.XHR, ensureSuccess = false)
             } catch (e: IOException) {
+                apiPicker.fail(host)
                 last = e
-                if (manual || attempt == 1) throw e
-                autoHost = null
-                target = target.newBuilder().host(apiHost()).build()
+                continue
             }
+            if (response.code >= 500) {
+                response.close()
+                apiPicker.fail(host, 30_000L)
+                last = IOException("HTTP ${response.code} @ $host")
+                continue
+            }
+            apiPicker.record(host, (System.nanoTime() - started) / 1_000_000.0)
+            return response.decode(timestamp)
         }
         throw last ?: IOException("API 请求失败")
     }

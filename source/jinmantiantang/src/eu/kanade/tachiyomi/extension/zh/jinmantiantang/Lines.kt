@@ -20,6 +20,25 @@ internal val IMAGE_LINES = listOf(
     ImageLine("线路14 · jmdanjonproxy.vip (msp3)", "cdn-msp3.jmdanjonproxy.vip"),
 )
 
+/**
+ * 「自动」模式下参与测速的图床主机，按 2026-11-30 无代理实测耗时排序。
+ * `cdn-msp{,2,3}.18comic.vip` 实测在本网络连不上（10s 超时），故只在手动线路里保留，不进自动池，
+ * 否则每次失败都要等满超时；封面（`media/albums`）也走这里，不再依赖所选镜像站的 CDN。
+ */
+internal val AUTO_IMAGE_HOSTS = listOf(
+    "cdn-msp2.jmapiproxy1.cc",
+    "cdn-msp2.jmapiproxy3.cc",
+    "cdn-msp.jmcomic-zzz.one",
+    "cdn-msp.jmdanjonproxy.vip",
+    "cdn-msp3.jmdanjonproxy.vip",
+    "cdn-msp2.jmcomic-zzz.one",
+    "cdn-msp3.jmapiproxy3.cc",
+    "cdn-msp.jmcomic-zzz.org",
+    "cdn-msp.jmapiproxy1.cc",
+    "cdn-msp3.jmcomic-zzz.org",
+    "cdn-msp2.jmcomic-zzz.org",
+)
+
 internal val IMAGE_FALLBACK_HOSTS = listOf(
     "cdn-msp2.jmapiproxy3.cc",
     "cdn-msp.jmapiproxy1.cc",
