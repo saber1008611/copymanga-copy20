@@ -31,6 +31,7 @@ import okhttp3.Headers
 import okhttp3.Headers.Companion.toHeaders
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
@@ -38,6 +39,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -52,49 +54,137 @@ abstract class Picacomic :
         }
     }
 
-    // The venera source defaults to the official API; go2778 is the same service on a mirror the
-    // app's own backup build uses. The official host wins by default and the mirror takes over
-    // automatically when the official one stops answering.
+    // 哔咔的接口只有两条真实线路：官方与 go2778 镜像（HaKa Comic 用的也是这两条）。
+    // 实测（2026-11-30，无代理，各 10 次）：官方 2.17s / go2778 1.13s，所以默认「谁快用谁」，
+    // 正常请求的耗时就是样本，线路变慢或变快都会自己换过去；设置里也能手动锁定。
     private val apiHosts = listOf("picaapi.picacomic.com", "picaapi.go2778.com")
 
-    @Volatile private var apiHost = apiHosts.first()
+    private val apiPicker = LinePicker(apiHosts)
+
+    private val imagePickers = ConcurrentHashMap<String, LinePicker>()
+
+    private val apiHost: String
+        get() = preferences.getString(API_HOST, "")!!
+            .takeIf { it in apiHosts }
+            ?: apiPicker.best()
 
     private val apiUrl get() = "https://$apiHost"
 
     override fun OkHttpClient.Builder.configureClient() = apply {
         dns(ChannelDns("picacomic.com", network.client, preferences))
-        addInterceptor { chain ->
-            var request = chain.request()
+        addInterceptor(::handleApiLine)
+        addInterceptor(::handleImageLine)
+    }
 
-            // Every host in the pool serves the same signed API; only sign-in goes out unsigned.
-            if (request.url.host !in apiHosts || request.url.encodedPath.endsWith("/auth/sign-in")) {
-                return@addInterceptor chain.proceed(request)
+    /**
+     * 接口線路自動切換：先試測速最快的一條，連不上或 5xx 就換另一條；401 只代表 token 過期，
+     * 重新登入後重放，不當成線路故障。登入本身兩條線都能用，故不介入。
+     */
+    private fun handleApiLine(chain: Interceptor.Chain): Response {
+        var request = chain.request()
+        val url = request.url
+
+        if (url.host !in apiHosts || url.encodedPath.endsWith("/auth/sign-in")) {
+            return chain.proceed(request)
+        }
+
+        if (token.isEmpty()) refreshToken(token)
+
+        val sentToken = token
+        request = request.applyToken()
+
+        var lastError: Exception? = null
+        for (host in apiPicker.order().take(apiHosts.size)) {
+            val attempt = if (host == url.host) {
+                request
+            } else {
+                request.newBuilder().url(url.newBuilder().host(host).build()).build()
             }
 
-            if (token.isEmpty()) refreshToken(token)
-
-            val sentToken = token
-            request = request.applyToken()
-
-            var response = try {
-                chain.proceed(request)
+            val started = System.nanoTime()
+            val response = try {
+                chain.proceed(attempt)
             } catch (e: IOException) {
-                // The host went dark: move to the next one in the pool and replay the request.
-                // Later calls follow through apiUrl, so the switch sticks.
-                val next = apiHosts.firstOrNull { it != request.url.host } ?: throw e
-                apiHost = next
-                val moved = request.newBuilder().url(request.url.newBuilder().host(next).build()).build()
-                chain.proceed(moved)
+                if (chain.call().isCanceled()) throw e
+                apiPicker.fail(host)
+                lastError = e
+                continue
             }
+            apiPicker.record(host, (System.nanoTime() - started) / 1_000_000.0)
 
             if (response.code == 401) {
                 response.close()
                 refreshToken(sentToken)
-                response = chain.proceed(request.applyToken())
+                return chain.proceed(attempt.applyToken())
+            }
+            if (response.code >= 500) {
+                response.close()
+                apiPicker.fail(host, 30_000L)
+                lastError = IOException("HTTP ${response.code} @ $host")
+                continue
+            }
+            return response
+        }
+        throw lastError as? IOException ?: IOException("接口線路都連不上")
+    }
+
+    /**
+     * 圖片線路自動切換：哔咔的图床有两条等价域名（`storage-b.picacomic.com` 与
+     * `storage-b.go2778.com`），每次取图都按实测耗时选最快的一条，失败就换另一条。
+     * 实测（无代理）：官方域名走通道 IP 1.36s、go2778 0.95s，两者字节完全一致。
+     */
+    private fun handleImageLine(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        val url = request.url
+        val pair = imageHostPair(url.host) ?: return chain.proceed(request)
+        val picker = imagePickers.computeIfAbsent(pair.first) { LinePicker(pair.second) }
+
+        var lastError: Exception? = null
+        for (host in picker.order()) {
+            if (chain.call().isCanceled()) throw IOException("Canceled")
+
+            val attempt = if (host == url.host) {
+                request
+            } else {
+                request.newBuilder().url(url.newBuilder().host(host).build()).build()
             }
 
-            response
+            val started = System.nanoTime()
+            val response = try {
+                chain.proceed(attempt)
+            } catch (e: IOException) {
+                if (chain.call().isCanceled()) throw e
+                picker.fail(host)
+                lastError = e
+                continue
+            }
+
+            val elapsed = (System.nanoTime() - started) / 1_000_000.0
+            if (isImageResponse(response)) {
+                picker.record(host, elapsed)
+                return response
+            }
+            response.close()
+            picker.fail(host, 30_000L)
+            lastError = IOException("image HTTP ${response.code} @ $host")
         }
+        throw lastError as? IOException ?: IOException("image host unavailable")
+    }
+
+    private fun isImageResponse(response: Response): Boolean =
+        response.isSuccessful && response.body.contentType()?.type?.startsWith("image") == true
+
+    /** `storage-b.picacomic.com` ↔ `storage-b.go2778.com`：同一份图的两條線路。 */
+    private fun imageHostPair(host: String): Pair<String, List<String>>? {
+        if (host.startsWith("picaapi.")) return null
+        val suffix = when {
+            host.endsWith(OFFICIAL_CDN_SUFFIX) -> OFFICIAL_CDN_SUFFIX
+            host.endsWith(MIRROR_CDN_SUFFIX) -> MIRROR_CDN_SUFFIX
+            else -> return null
+        }
+        val label = host.removeSuffix(suffix)
+        if (label.isEmpty()) return null
+        return label to listOf(label + OFFICIAL_CDN_SUFFIX, label + MIRROR_CDN_SUFFIX)
     }
 
     private val basicHeaders get() = mapOf(
@@ -326,6 +416,15 @@ abstract class Picacomic :
             setDefaultValue("2")
         }.let(screen::addPreference)
 
+        ListPreference(screen.context).apply {
+            key = API_HOST
+            title = "接口線路"
+            entries = arrayOf("自動（測速選最快，失敗自動換）", "官方 picaapi.picacomic.com", "鏡像 picaapi.go2778.com")
+            entryValues = arrayOf("", "picaapi.picacomic.com", "picaapi.go2778.com")
+            setDefaultValue("")
+            summary = "%s"
+        }.let(screen::addPreference)
+
         EditTextPreference(screen.context).apply {
             key = APP_CHANNEL_URL
             title = "分流url"
@@ -389,3 +488,7 @@ abstract class Picacomic :
 
 const val APP_CHANNEL = "APP_CHANNEL"
 const val APP_CHANNEL_URL = "APP_CHANNEL_URL"
+const val API_HOST = "API_HOST"
+
+private const val OFFICIAL_CDN_SUFFIX = ".picacomic.com"
+private const val MIRROR_CDN_SUFFIX = ".go2778.com"

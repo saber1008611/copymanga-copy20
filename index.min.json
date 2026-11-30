@@ -70,17 +70,17 @@
   {
     "name": "Tachiyomi: Picacomic",
     "pkg": "eu.kanade.tachiyomi.extension.zh.picacomic",
-    "apk": "tachiyomi-zh.picacomic-v1.6.16.apk",
+    "apk": "tachiyomi-zh.picacomic-v1.6.17.apk",
     "lang": "zh",
-    "code": 106016,
-    "version": "1.6.16",
+    "code": 106017,
+    "version": "1.6.17",
     "nsfw": 1,
     "sources": [
       {
-        "id": "106014",
+        "id": "5768337869316468367",
         "lang": "zh",
         "name": "哔咔漫画",
-        "baseUrl": "https://picacomic.com"
+        "baseUrl": "https://manhuabika.com"
       }
     ]
   },
