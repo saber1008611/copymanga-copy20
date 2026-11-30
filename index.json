@@ -36,17 +36,17 @@
   {
     "name": "Tachiyomi: Jinman Tiantang",
     "pkg": "eu.kanade.tachiyomi.extension.zh.jinmantiantang",
-    "apk": "tachiyomi-zh.jinmantiantang-v1.6.65.apk",
+    "apk": "tachiyomi-zh.jinmantiantang-v1.6.66.apk",
     "lang": "zh",
-    "code": 106065,
-    "version": "1.6.65",
+    "code": 106066,
+    "version": "1.6.66",
     "nsfw": 1,
     "sources": [
       {
-        "id": "106064",
+        "id": "6286738698187452081",
         "lang": "zh",
         "name": "禁漫天堂",
-        "baseUrl": "https://18comic.vip"
+        "baseUrl": "https://jmcomic-zzz.one"
       }
     ]
   },
@@ -87,17 +87,17 @@
   {
     "name": "Tachiyomi: WNACG",
     "pkg": "eu.kanade.tachiyomi.extension.zh.wnacg",
-    "apk": "tachiyomi-zh.wnacg-v9.0.2.apk",
+    "apk": "tachiyomi-zh.wnacg-v1.6.900003.apk",
     "lang": "zh",
-    "code": 900002,
-    "version": "1.6.2",
+    "code": 1006003,
+    "version": "1.6.900003",
     "nsfw": 1,
     "sources": [
       {
-        "id": "900002",
+        "id": "6551136894818591762",
         "lang": "zh",
         "name": "绅士漫画",
-        "baseUrl": "https://www.wnacg.com"
+        "baseUrl": "https://api.wnapi3.cfd"
       }
     ]
   },

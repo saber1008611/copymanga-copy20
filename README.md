@@ -90,6 +90,35 @@ Tachiyomi/Mihon等系列的中文漫畫書源，現已支持拷貝漫畫/漫小�
 + 移除寫死的域名白名單，站點新域名的連結可直接打開
 <!-- module:mangaxiaosi:end -->
 
+<!-- module:jinmantiantang:start -->
+## 禁漫天堂 v1.6.66
+
+> Info
++ 改用禁漫 APP 的接口版實現（原網頁抓取版下線）：API 線路表實時從官方 TXT 拉取，支援自動／手動選線與 503 換線
++ 圖片主機失敗自動換線（`ImageHostFailoverInterceptor`）：當前主機 403/404/429/5xx 或返回非圖片時，按 14 條實測線路依次重試
++ 支援排行榜／分類／搜索／章節，沿用 1.6.65 的 source id，書架與閱讀進度不丟
++ 默認鏡像改為國內可直連的 `jmcomic-zzz.one`
+
+> Update
++ 2026-11-30 無代理實測：`18comic.vip` 直連 21s 超時、`18comic.ink` 秒斷，`jmcomic-zzz.one/.org` 1~4s 可通 ⇒ 鏡像改以東南亞線路為先
+<!-- module:jinmantiantang:end -->
+
+<!-- module:wnacg:start -->
+## 紳士漫畫 v1.6.900003
+
+> Info
++ 改用紳士漫畫 APP 的接口版實現（原網頁抓取版只發過 APK、無源碼）：走 `ctl=api&act=albums/ranking/search/detail/pages/category_tree`
++ 啟動時從 `app_config` 取當前 API 與圖片域名，5 個種子按實測速度排序（`api.wnapi3.cfd` 最快 1.4s）
++ 接口線路自動切換：連線中斷換下一條、5xx 換一條重試一次，並記住新線路；設定頁可手動鎖定線路（預設自動）
++ 圖片域名自動切換：取不到圖（連不上／非圖片／404／5xx）時依序換到其他鏡像，最多再試 3 個
++ 圖片域名按可達性重排：官方給的第一項 `qy0.ru` 國內直連不通，改成先試 `wnimg1/3/4/6.cfd`（實測 200）
++ 支援分類／排行／搜索／降質 WebP 選項，沿用 9.0.2 的 source id
+
+> Update
++ 2026-11-30 無代理實測：API `api.wnapi3.cfd` 1.4s、`api.wnapi5.cfd` 6.8s、`api.wnfun1.buzz` 6.9s、`api.wnfun1.site` 6.6s、`api.wnapi4.cfd` 12s 超時；圖片 `img5.qy0.ru`／`img5.wnimg2.cfd` 000，`img5.wnimg1/3/4/6.cfd` 200
++ versionCode 由 900002 提到 900003（versionName `1.6.900003`），保證能覆蓋升級舊版
+<!-- module:wnacg:end -->
+
 > Q&A
 + [New] : 為何把熱辣源併進拷貝，不做獨立新源? 由於兩者後端和漫畫存儲模式近乎一模一樣，且搬遷會導致某些無端麻煩，不如直接用api域名併入
 

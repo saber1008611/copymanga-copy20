@@ -6,6 +6,7 @@ import android.text.InputType
 import android.util.Base64
 import android.widget.Toast
 import androidx.preference.EditTextPreference
+import androidx.preference.ListPreference
 import androidx.preference.PreferenceScreen
 import androidx.preference.SwitchPreferenceCompat
 import eu.kanade.tachiyomi.network.HttpException
@@ -36,9 +37,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -48,11 +46,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.Headers
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.Response
 import java.io.IOException
@@ -61,7 +59,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
 @Source
-abstract class Jinmantiantang :
+abstract class JinmantiantangApp :
     KeiSource(),
     ConfigurableSource {
     private val preferences = getPreferences { preferenceMigration() }
@@ -70,9 +68,12 @@ abstract class Jinmantiantang :
 
     override fun OkHttpClient.Builder.configureClient() = apply {
         addInterceptor(ScrambledImageInterceptor)
-        addInterceptor(::fallbackImageHost)
-        addInterceptor(::dropFailedApiHost)
-        rateLimit(3, 2.seconds) { it.host == apiHost }
+        addInterceptor(ImageHostFailoverInterceptor)
+        addInterceptor(::handleApiHostFailure)
+        rateLimit(3, 2.seconds) {
+            it.host == autoHost || it.host in DEFAULT_SERVERS ||
+                (preferences.apiLine.isNotEmpty() && it.host == preferences.apiLine)
+        }
     }
 
     override suspend fun getPopularManga(page: Int): MangasPage {
@@ -92,29 +93,8 @@ abstract class Jinmantiantang :
         return MangasPage(mangas, list.content.size >= PAGE_SIZE)
     }
 
-    // The site's own image CDN. `cdn-msp.<mirror host>` is what the upstream extension used, but
-    // that name does not resolve to anything usable in mainland China (18comic.vip times out,
-    // 18comic.ink resets the connection). The CDN the venera source defaults to is reachable
-    // without a proxy, so it becomes the primary host and the old scheme stays as a fallback.
-    private val coverHost get() = "https://${IMAGE_HOSTS.first()}"
-
-    // Image hosts never follow the API host: cdn-msp.18comic.vip does not exist for the mirrors.
-    private fun rewriteImageHost(url: String): String {
-        val parsed = url.toHttpUrlOrNull() ?: return url
-        if (!parsed.encodedPath.contains("/media/")) return url
-        return parsed.newBuilder().host(IMAGE_HOSTS.first()).build().toString()
-    }
-
-    private fun fallbackImageHost(chain: Interceptor.Chain): Response {
-        val request = chain.request()
-        if (!request.url.encodedPath.contains("/media/")) return chain.proceed(request)
-        return try {
-            chain.proceed(request)
-        } catch (e: IOException) {
-            val next = IMAGE_HOSTS.firstOrNull { it != request.url.host } ?: throw e
-            chain.proceed(request.newBuilder().url(request.url.newBuilder().host(next).build()).build())
-        }
-    }
+    // The site's own image CDN: its cover urls stay the same, unlike the API's rotating image hosts
+    private val coverHost get() = "https://cdn-msp.${baseUrl.toHttpUrl().host}"
 
     private fun List<SManga>.filterGenre(): List<SManga> {
         val removedGenres = preferences.blockList
@@ -203,8 +183,16 @@ abstract class Jinmantiantang :
         val data = apiGet<JsonElement>(apiUrl("comic_read", "id" to chapterId, "express" to ""))
         if (data !is JsonObject) return emptyList()
         return data.parseAs<ChapterImagesDto>().images.mapIndexed { index, image ->
-            Page(index, imageUrl = rewriteImageHost(image.image))
+            Page(index, imageUrl = image.image.applyImageLine())
         }
+    }
+
+    private fun String.applyImageLine(): String {
+        val host = preferences.imageLine
+        if (host.isEmpty()) return this
+        val url = toHttpUrlOrNull() ?: return this
+        if (url.host == host) return this
+        return url.newBuilder().host(host).build().toString()
     }
 
     private suspend fun fetchFavorites(page: Int): MangasPage {
@@ -246,53 +234,56 @@ abstract class Jinmantiantang :
 
     private val hostMutex = Mutex()
 
-    @Volatile private var apiHost: String? = null
+    @Volatile private var autoHost: String? = null
 
-    private suspend fun apiHost(): String = apiHost ?: hostMutex.withLock {
-        apiHost ?: pickFastestServer(fetchServers()).also { apiHost = it }
+    private suspend fun apiHost(): String {
+        preferences.apiLine.takeIf(String::isNotEmpty)?.let { return it }
+        return autoHost ?: hostMutex.withLock {
+            autoHost ?: fetchServers().ifEmpty { DEFAULT_SERVERS }.random().also { autoHost = it }
+        }
     }
 
-    // Probe every candidate concurrently and keep the fastest one that answers with real JSON.
-    // The venera source picks its API line the same way: a plain 200 is not enough because the
-    // dead official mirrors answer 200 with a parking page, so the content type has to be checked.
-    private suspend fun pickFastestServer(servers: List<String>): String = coroutineScope {
-        val candidates = (servers + FALLBACK_SERVERS + VENERA_SERVERS)
-            .distinct()
-            .filterNot { it in PROBE_SKIP_HOSTS }
-        val fastest = candidates.map { host ->
-            async(Dispatchers.IO) {
-                val start = System.currentTimeMillis()
-                val alive = try {
-                    val request = Request.Builder().url("https://$host/setting?app_img_shunt=0").build()
-                    client.newCall(request).execute().use { response ->
-                        response.isSuccessful &&
-                            response.body?.contentType()?.toString()?.contains("json", ignoreCase = true) == true
-                    }
-                } catch (_: Exception) {
-                    false
-                }
-                if (alive) host to (System.currentTimeMillis() - start) else null
-            }
-        }.awaitAll().filterNotNull().minByOrNull { it.second }
-        fastest?.first ?: FALLBACK_SERVERS.first()
-    }
+    private fun handleApiHostFailure(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        val url = request.url
+        val response = try {
+            chain.proceed(request)
+        } catch (e: IOException) {
+            // A transport failure on the active API host forces discovery on the next request.
+            if (!chain.call().isCanceled() && url.host == autoHost) autoHost = null
+            throw e
+        }
+        if (preferences.apiLine.isNotEmpty()) return response
+        if (response.code != 503 || request.method != "GET" || url.host != autoHost) return response
+        if (chain.call().isCanceled() || response.request.url != url || response.priorResponse?.code == 503) return response
+        if (request.header("Authorization") != null || request.header("Cookie") != null) return response
+        if (response.header("Retry-After") != null || response.header("Cf-Mitigated").equals("challenge", ignoreCase = true)) return response
 
-    // An API host that stops answering is picked again from the list on the next request
-    private fun dropFailedApiHost(chain: Interceptor.Chain): Response = try {
-        chain.proceed(chain.request())
-    } catch (e: IOException) {
-        if (!chain.call().isCanceled() && chain.request().url.host == apiHost) apiHost = null
-        throw e
+        // A catalogue node can return 503 while another node is still serving the same list.
+        val fallbackHost = DEFAULT_SERVERS.filterNot { it == url.host }.randomOrNull() ?: return response
+        val fallbackUrl = url.newBuilder().host(fallbackHost).build()
+        autoHost = fallbackHost
+        response.close()
+        return chain.proceed(request.newBuilder().url(fallbackUrl).build())
     }
 
     // The app's server list, or a snapshot of it when the list fails
     private suspend fun fetchServers(): List<String> = try {
         val text = client.get(SERVER_LIST_URL, Fetch.XHR).body.string().trimStart('\uFEFF')
-        decrypt(text, SERVER_LIST_SECRET).parseAs<ServerListDto>().server
+        val config = decrypt(text, SERVER_LIST_SECRET).parseAs<ServerListDto>()
+        (config.server + config.jm3Server.mapNotNull { it.firstOrNull() })
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .distinct()
+            .also { servers ->
+                if (servers.isNotEmpty()) {
+                    preferences.edit().putString(SERVER_CACHE_PREF, servers.joinToString(",")).apply()
+                }
+            }
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
-        FALLBACK_SERVERS
+        preferences.serverList
     }
 
     private suspend fun apiUrl(path: String, vararg params: Pair<String, String>): HttpUrl = HttpUrl.Builder()
@@ -312,8 +303,21 @@ abstract class Jinmantiantang :
         .build()
 
     private suspend inline fun <reified T> apiGet(url: HttpUrl, token: String? = null): T {
-        val timestamp = timestamp()
-        return client.get(url, apiHeaders(timestamp, token), Fetch.XHR).decode(timestamp)
+        val manual = preferences.apiLine.isNotEmpty()
+        var target = url
+        var last: IOException? = null
+        repeat(2) { attempt ->
+            val timestamp = timestamp()
+            try {
+                return client.get(target, apiHeaders(timestamp, token), Fetch.XHR).decode(timestamp)
+            } catch (e: IOException) {
+                last = e
+                if (manual || attempt == 1) throw e
+                autoHost = null
+                target = target.newBuilder().host(apiHost()).build()
+            }
+        }
+        throw last ?: IOException("API 请求失败")
     }
 
     private suspend inline fun <reified T> apiPost(url: HttpUrl, body: RequestBody, token: String? = null, ensureSuccess: Boolean = true): T {
@@ -410,6 +414,29 @@ abstract class Jinmantiantang :
     override fun setupPreferenceScreen(screen: PreferenceScreen) {
         val context = screen.context
 
+        val manualApiLine = preferences.apiLine.takeIf(String::isNotEmpty)
+        val servers = (preferences.serverList + listOfNotNull(manualApiLine)).distinct()
+        ListPreference(context).apply {
+            key = API_LINE_PREF
+            title = "API 线路"
+            entries = (
+                listOf("自动（随机 + 故障切换）") +
+                    servers.mapIndexed { index, host -> "线路${index + 1} · $host" }
+                ).toTypedArray()
+            entryValues = (listOf("") + servers).toTypedArray()
+            summary = "%s"
+            setDefaultValue("")
+        }.let(screen::addPreference)
+
+        ListPreference(context).apply {
+            key = IMAGE_LINE_PREF
+            title = "图片线路"
+            entries = IMAGE_LINES.map { it.label }.toTypedArray()
+            entryValues = IMAGE_LINES.map { it.host }.toTypedArray()
+            summary = "%s"
+            setDefaultValue("")
+        }.let(screen::addPreference)
+
         EditTextPreference(context).apply {
             key = USERNAME_PREF
             title = "用户名"
@@ -467,38 +494,9 @@ abstract class Jinmantiantang :
         // The mirrors in build.gradle.kts, all deep linked
         private val MIRROR_HOSTS = setOf("18comic.vip", "18comic.ink", "jmcomic-zzz.one", "jmcomic-zzz.org")
 
-        private const val APP_VERSION = "2.1.12"
+        private const val APP_VERSION = "2.1.14"
         private const val TOKEN_SECRET = "185Hcomic3PAPP7R"
         private const val SERVER_LIST_URL = "https://rup4a04-c02.tos-cn-hongkong.bytepluses.com/newsvr-2025.txt"
         private const val SERVER_LIST_SECRET = "diosfjckwpqpdfjkvnqQjsik"
-
-        // The server list on 2026-10-28
-        private val FALLBACK_SERVERS = listOf(
-            "www.cdnhjk.net",
-            "www.cdnutc.cc",
-            "www.cdngwc.net",
-            "www.cdngwc.club",
-            "www.cdnbtd.cc",
-        )
-
-        // Image CDNs, in the same order the venera source tries them. The first one is the
-        // venera default and the only one reachable without a proxy on 2026-11-27
-        // (cdn-msp12 / tencent are reset, cdn-msp.<mirror> does not resolve).
-        private val IMAGE_HOSTS = listOf(
-            "cdn-msp.jmapinodeudzn.net",
-            "cdn-msp.jmcomic-zzz.one",
-            "cdn-msp.18comic.vip",
-        )
-
-        // The venera source's default API lines. Kept as a last resort for parity, but they are
-        // excluded from probing: on 2026-11-27 two answer 404 and two answer a parking page.
-        private val VENERA_SERVERS = listOf(
-            "www.cdntwice.org",
-            "www.cdnsha.org",
-            "www.cdnaspa.cc",
-            "www.cdnntr.cc",
-        )
-
-        private val PROBE_SKIP_HOSTS = VENERA_SERVERS.toSet()
     }
 }

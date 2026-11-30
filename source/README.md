@@ -4,31 +4,39 @@
 
 | 目录 | 扩展 | 版本 | 形式 |
 |---|---|---|---|
-| `jinmantiantang/` | 禁漫天堂 | 1.6.65 | Kotlin 工程（keiyoushi 扩展结构，含改造） |
+| `jinmantiantang/` | 禁漫天堂 | 1.6.66 | Kotlin 工程（keiyoushi 扩展结构，已换成禁漫 APP 接口版实现） |
+| `wnacg/` | 紳士漫畫 | 1.6.900003 | Kotlin 工程（keiyoushi 扩展结构，已换成紳士漫畫 APP 接口版实现） |
 | `picacomic/` | 哔咔漫画 | 1.6.16 | Kotlin 工程（keiyoushi 扩展结构，含改造） |
 | `copymanga/` | 拷贝漫画 | 1.6.89 | apktool 工程（该扩展没有公开源码，含改造 + 新增自动选线拦截器） |
 | `komiic/` | Komiic | 1.6.11 | Kotlin 工程（上游原版，未修改） |
 | `mangaxiaosi/` | 漫小肆 | 1.6.4 | Kotlin 工程（keiyoushi 扩展结构，含直连镜像与自动域名更新改造） |
 | `vomicmh/` | vomic漫+ | 1.6.5 | apktool 工程（该扩展没有公开源码，含首次打开崩溃修复） |
 
-WNACG（9.0.2）、在漫画（1.6.2）、Zerobyw（9.0.1）这 3 个 APK 的版本号体系
-与 keiyoushi 上游不一致（例如 WNACG 上游是 1.6.x，这里是 9.0.x），是从另一个分支构建的，
-没有可对应的公开源码，因此本目录暂不收录，功能上也没有改动。
+在漫画（1.6.2）、Zerobyw（9.0.1）这 2 个 APK 的版本号体系与 keiyoushi 上游不一致
+（例如 Zerobyw 上游是 1.6.x，这里是 9.0.x），是从另一个分支构建的，没有可对应的公开源码，
+因此本目录暂不收录，功能上也没有改动。
+
+WNACG 原来同样只有 APK（9.0.2，网页抓取版、无源码），1.6.900003 起已换成 App 接口版并收录源码。
 
 ## 构建
 
-### 禁漫 / 哔咔
+### 禁漫 / 紳士漫畫 / 哔咔
 
 基于 [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source)。
-把本目录下的 `jinmantiantang/`、`picacomic/` 整个目录放到上游仓库的 `src/zh/` 下，然后：
+把本目录下的 `jinmantiantang/`、`wnacg/`、`picacomic/` 整个目录放到上游仓库的 `src/zh/` 下，然后：
 
 ```bash
 ./gradlew :src:zh:jinmantiantang:assembleRelease
+./gradlew :src:zh:wnacg:assembleRelease
 ./gradlew :src:zh:picacomic:assembleRelease
 ```
 
 产物在 `src/zh/<name>/build/outputs/apk/release/`，构建时用的是上游的开发密钥，
 必须用本仓库的密钥重新签名后才能覆盖安装（见下）。
+
+两个换掉实现的源都在 `build.gradle.kts` 里**显式固定了旧的 source id**
+（禁漫 `6286738698187452081L`、紳士 `6551136894818591762L`），这样从旧扩展升级时
+书架与阅读进度仍然对得上；紳士的 `versionCode` 必须大于旧的 900002 才能覆盖升级，故取 900003。
 
 ### 漫小肆
 
@@ -239,6 +247,77 @@ ecd95fa26aef3c531826efe7066a1f6a141fbb2e60109c9512142959985188ea
   域名序号变化（jjmhw13 → jjmhw15 之类）也能识别。
 
 显示名从 `Manga Xiao Si` 改为「漫小肆」，source id 保持不变（见上）。
+
+### 禁漫天堂 1.6.66（2026-11-30，换成 APP 接口版）
+
+旧的 1.6.65 是网页解析版（`/album`、`/photo` 走 Cloudflare 挑战页面）。1.6.66 换成
+禁漫 APP 用的接口实现，源码来自 `jmcomic-mihon-extension`（该目录已删除，只保留 `source/jinmantiantang`）。
+
+与旧实现相比新增的东西：
+
+- **线路表实时拉取**：APP 的服务器列表来自
+  `https://rup4a04-c02.tos-cn-hongkong.bytepluses.com/newsvr-2025.txt`，
+  用 AES-ECB（密钥为 `md5("diosfjckwpqpdfjkvnqQjsik")`）解密后得到当前可用服务器；
+  `Lines.kt` 里的 `DEFAULT_SERVERS` 只是拉不到时的兜底。
+- **接口线路自动切换**：`handleApiHostFailure` 在连不上时清空 `autoHost`，
+  下次请求重新发现线路；收到 503（且是 GET、没有 `Authorization`/`Cookie`/`Retry-After`/`Cf-Mitigated`）
+  时随机换 `DEFAULT_SERVERS` 里另一台重试一次。设置页可手动锁定线路（`apiLine` 非空时不介入）。
+- **图片线路自动重试**：`ImageHostFailoverInterceptor` 只对路径含 `media/photos` 的请求生效，
+  按「当前图片主机 + `IMAGE_FALLBACK_HOSTS`」取前 4 台依次重试，
+  `403/404/429/500/502/503/504` 与"响应不是图片"都算失败。
+- **图片主机从 15 条实测线路里选**：`Lines.kt` 的 `IMAGE_LINES` 收录了 14 个实测可连的图床
+  （`cdn-msp{2,3}.jmapiproxy3.cc`、`cdn-msp{,2}.jmapiproxy1.cc`、`cdn-msp{,2}.jmcomic-zzz.one`、
+  `cdn-msp{,2,3}.jmcomic-zzz.org`、`cdn-msp{,2,3}.18comic.vip`、`cdn-msp{,3}.jmdanjonproxy.vip`）。
+- 图片仍由 `ScrambledImageInterceptor` 做禁漫特有的分块还原，逐字节逻辑未动。
+
+**无代理实测（2026-11-30）**
+
+| 项目 | 结果 |
+|---|---|
+| `18comic.vip` / `18comic.ink`（旧默认镜像） | 21s 超时 / 0.19s 连不上 ⇒ 旧版默认线路在国内直连是死的 |
+| `jmcomic-zzz.one` / `jmcomic-zzz.org` | 403（Cloudflare 挡爬但连得通），1.9s / 3.6s |
+| 线路表 txt | HTTP 200 / 451 字节 / 0.59s |
+| `www.cdnutc.club` `.cc` `www.cdngwc.net` `.club` | 403，0.26–1.06s（兜底服务器可达） |
+| `www.cdnutc.me` | 200，6.9s |
+| 图床假路径（`cdn-msp.jmcomic-zzz.one` 等 5 台） | 全部 502，1.0–1.7s（能连上，只是路径不存在） |
+
+### 紳士漫畫 1.6.900003（2026-11-30，换成 APP 接口版）
+
+旧的 9.0.2 是网页抓取版（只发过 APK，无源码）。1.6.900003 换成 WNACG APP 的接口实现，
+源码来自 `wnacg-app-extension`（该目录已删除，只保留 `source/wnacg`），包名沿用旧版
+`eu.kanade.tachiyomi.extension.zh.wnacg`、source id 沿用 `6551136894818591762L`。
+
+接口：`{api}/?ctl=api&act=<action>`，用到 `app_config`、`albums`、`ranking`、`search`、
+`detail`、`pages`、`category_tree`；列表条目只给数字 `id`，`aidFrom()` 用
+`/aid/<id>`、`photos-...-aid-<id>`、`?aid=<id>` 三个正则兼容各种链接。
+
+改造三件事：
+
+- **接口线路自动切换**：`fetchBaseUrls` 先用 5 个种子并发问 `app_config`（8s 超时），
+  取最先应答者的 `domains.api`；运行期 `handleApiHostFailure` 在 IOException 时换下一条、
+  5xx 时换一条重试一次，并记住新线路。设置页新增「接口線路」，默认「自動」，
+  也可手动锁定某条。
+- **图片域名自动切换**：`handleImageHostFailure` 发现当前图片域名取不到图
+  （连不上／非图片响应／404／5xx）时，按设定里的其他镜像依次重试，最多再试 3 个，
+  保留子域前缀（`img5.qy0.ru` → `img5.wnimg1.cfd`）。
+- **图片域名按实测重排**：APP 的 `app_config` 把 `qy0.ru` 排在第一位，但它国内直连是死的，
+  所以 `DEFAULT_IMG_DOMAINS` 改成 `wnimg1.cfd`、`wnimg3.cfd`、`wnimg4.cfd`、`wnimg6.cfd`、
+  `wnimg2.cfd`、`qy0.ru`；启动时还会用 2.5s 超时探活一次，可達的排前面、不可達的保序垫后。
+  注意 WNACG 返回的图片域名本身是 `*.wnacg.download`（多数网络不解析），
+  `toImageUrl()` 会把它换成本地选定域名的同路径地址。
+
+**无代理实测（2026-11-30）**
+
+| 项目 | 结果 |
+|---|---|
+| 种子 `api.wnapi3.cfd` | 200，1.42s（最快，设为默认） |
+| 种子 `api.wnfun1.buzz` / `.site`、`api.wnapi5.cfd` | 200，6.6–6.9s |
+| 种子 `api.wnapi4.cfd` | 12s 连不上 |
+| `app_config` 返回的接口域名 | `edge2.crestmetric.com`、`s1.crestmetric.com`、`api.wnfun2.buzz/.site`、`api.wnfun3.buzz/.site` |
+| 图片 `img5.wnimg1.cfd` / `3` / `4` / `6` | 200，4.2–6.5s |
+| 图片 `img5.qy0.ru`、`img5.wnimg2.cfd` | 连不上（0.2s 内失败）⇒ 必须重排 |
+| `act=albums` | `{"code":0,...,"total":307047}`（条目字段是 `id`） |
+| `act=pages&aid=408501` | 72 张 `//img5.wnacg.download/data/4085/01/00N.png?verify=...`，另有 `lq` WebP 变体 |
 
 ## 无代理实测记录（2026-11-28，漫小肆）
 

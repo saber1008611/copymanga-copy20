@@ -17,6 +17,7 @@ class ApiResponse(
 @Serializable
 class ServerListDto(
     @SerialName("Server") val server: List<String>,
+    @SerialName("jm3_Server") val jm3Server: List<List<String>> = emptyList(),
 )
 
 @Serializable

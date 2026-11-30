@@ -7,6 +7,23 @@ internal const val USERNAME_PREF = "username"
 internal const val PASSWORD_PREF = "password"
 internal const val CHECKIN_PREF = "auto_checkin"
 internal const val CHECKIN_DATE_PREF = "last_checkin_date"
+internal const val API_LINE_PREF = "apiLine"
+internal const val IMAGE_LINE_PREF = "imageLine"
+internal const val SERVER_CACHE_PREF = "serverCache"
+
+internal val SharedPreferences.apiLine: String
+    get() = getString(API_LINE_PREF, "").orEmpty()
+
+internal val SharedPreferences.imageLine: String
+    get() = getString(IMAGE_LINE_PREF, "").orEmpty()
+
+internal val SharedPreferences.serverList: List<String>
+    get() = getString(SERVER_CACHE_PREF, "")
+        .orEmpty()
+        .split(',')
+        .map(String::trim)
+        .filter(String::isNotEmpty)
+        .ifEmpty { DEFAULT_SERVERS }
 
 internal val SharedPreferences.blockList: List<String>
     get() = getString(BLOCK_PREF, "")!!.substringBefore("//").trim().lowercase().split(' ')
